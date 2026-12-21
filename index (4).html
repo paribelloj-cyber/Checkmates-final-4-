@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Check Mates</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{--bg:#F8F7F3;--ink:#161A2E;--muted:#6B6F80;--line:#D9D6CC;--card:#fff;--accent:#2B4BFF;--ok:#12805C}
+@media (prefers-color-scheme:dark){:root{--bg:#12152A;--ink:#F1EFE8;--muted:#A3A7B8;--line:#2D3250;--card:#1C2040;--accent:#7C93FF;--ok:#4CC79B}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Bricolage Grotesque",system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:480px;margin:0 auto;padding:24px 18px 60px}
+h1{font-size:32px;line-height:1.05;margin:0 0 6px;font-weight:800;letter-spacing:-.02em}
+h2{font-size:17px;margin:26px 0 8px}
+.sub{color:var(--muted);margin:0 0 18px}
+label{display:block;font-weight:600;font-size:14px;margin:14px 0 5px}
+input,textarea{width:100%;font:inherit;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+input[type=checkbox]{width:22px;height:22px;padding:0;flex:none;accent-color:var(--accent)}
+input[type=range]{padding:0;accent-color:var(--accent)}
+textarea{min-height:70px}
+button{font:700 16px "Bricolage Grotesque",system-ui,sans-serif;border:0;border-radius:14px;padding:14px;width:100%;cursor:pointer;background:var(--accent);color:#fff;margin-top:12px}
+button.alt{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
+button.sm{width:auto;padding:6px 10px;font-size:13px;margin:0;border-radius:9px}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line)}
+.row:last-child{border:0}
+.row .grow{flex:1;min-width:0}
+.amt{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:14px}
+.tag{font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px;background:var(--line);color:var(--muted);white-space:nowrap}
+.tag.going,.tag.ok{background:#DDF1E8;color:#0B5C42}
+.chips{display:flex;gap:6px}
+.chips button{margin:0;padding:11px 4px;background:transparent;color:var(--ink);border:1.5px solid var(--line);font-size:14px}
+.chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.venmo{display:block;text-align:center;margin-top:12px;padding:14px;border-radius:14px;background:#3D95CE;color:#fff;font-weight:700;text-decoration:none}
+.venmo.chip{display:inline-block;margin-top:8px;padding:6px 12px;border-radius:99px;font-size:14px}
+.err{color:#C0341D;font-weight:600;margin-top:10px}
+.note{font-size:13px;color:var(--muted);margin:6px 0 0}
+.tot{display:flex;justify-content:space-between;padding:3px 0}
+.tot.big{font-weight:700;border-top:1.5px solid var(--ink);margin-top:6px;padding-top:8px}
+.warn{background:#FFF3D6;color:#6B4A00;border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:10px}
+.receipt-img{width:100%;border-radius:12px;border:1px solid var(--line);display:block}
+.two{display:flex;gap:8px}.two input:first-child{flex:2}.two input:last-child{flex:1}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// Your Supabase values (the key is the public "publishable" key, safe to include here).
+const SUPABASE_URL = "https://xcevosjskxoczssrhqmk.supabase.co";
+const SUPABASE_KEY = "sb_publishable_vyb_-Jj4KJ3cSYjCnfAHCw_1pblzc6n";
+
+const app = document.getElementById("app");
+// Show any crash on the page itself, with its real message, so it can be copied.
+function showCrash(msg) {
+  const box = document.createElement("div");
+  box.style.cssText = "background:#FDECEA;color:#8A1C0F;border-radius:12px;padding:14px;margin:16px 0;font:14px/1.4 system-ui,sans-serif;word-break:break-word";
+  box.textContent = "Something went wrong: " + msg;
+  document.body.prepend(box);
+}
+window.addEventListener("error", e => showCrash(e.message || "unknown error"));
+window.addEventListener("unhandledrejection", e => showCrash((e.reason && e.reason.message) || String(e.reason)));
+const configured = !String(SUPABASE_URL).startsWith("PASTE") && !String(SUPABASE_KEY).startsWith("PASTE");
+let db = null;
+if (configured) {
+  if (typeof supabase === "undefined") showCrash("The Supabase library did not load. Check your internet connection and refresh.");
+  else try { db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY); } catch (e) { showCrash("Your Supabase URL or key looks wrong (" + e.message + "). Re-copy them near the top of index.html."); }
+}
+
+function h(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  kids.flat().filter(c => c != null && c !== false).forEach(c => e.append(c));
+  return e;
+}
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} }
+};
+function show(keep, ...nodes) { const y = window.scrollY; app.replaceChildren(...nodes.filter(n => n != null && n !== false)); window.scrollTo(0, keep ? y : 0); }
+function field(label, input) { return h("div", {}, h("label", {}, label), input); }
+const money = c => "$" + (c / 100).toFixed(2);
+const toCents = v => { const n = Math.round(parseFloat(String(v).replace(/[$,]/g, "")) * 100); return Number.isFinite(n) ? n : 0; };
+
+// ---- Bill math (whole cents; every phone computes the same numbers) ----
+function allocate(total, weights) {
+  const n = weights.length; if (!n) return [];
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const w = sum > 0 ? weights : weights.map(() => 1), s = sum > 0 ? sum : n;
+  const raw = w.map(x => total * x / s), out = raw.map(Math.floor);
+  const rem = total - out.reduce((a, b) => a + b, 0);
+  const order = raw.map((r, i) => [r - Math.floor(r), i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (let k = 0; k < rem; k++) out[order[k][1]]++;
+  return out;
+}
+function balances(ev) {
+  const ppl = ev.guests.filter(g => g.status === "going").sort((a, b) => (a.id < b.id ? -1 : 1));
+  const idx = new Map(ppl.map((g, i) => [g.id, i]));
+  const sub = ppl.map(() => 0); let unclaimed = 0;
+  ev.items.forEach(it => {
+    let cl = it.claims.filter(id => idx.has(id)).sort();
+    if (!cl.length) { unclaimed += it.price_cents; cl = ppl.map(g => g.id); }
+    const parts = allocate(it.price_cents, cl.map(() => 1));
+    cl.forEach((id, k) => { sub[idx.get(id)] += parts[k]; });
+  });
+  const itemsTotal = ev.items.reduce((a, i) => a + i.price_cents, 0);
+  const tip = Math.round(itemsTotal * ev.tip_pct / 100);
+  const taxA = allocate(ev.tax_cents, sub), tipA = allocate(tip, sub);
+  const rows = ppl.map((g, i) => ({ g, sub: sub[i], tax: taxA[i], tip: tipA[i], total: sub[i] + taxA[i] + tipA[i] }));
+  return { rows, unclaimed, itemsTotal, tip, grand: itemsTotal + ev.tax_cents + tip };
+}
+
+// ---- Home: create an event ----
+function home() {
+  const f = {
+    title: h("input", { maxlength: 100, required: "", placeholder: "Friday at Dutch’s" }),
+    place: h("input", { maxlength: 120, placeholder: "217 Bleecker St" }),
+    when: h("input", { type: "datetime-local" }),
+    host: h("input", { maxlength: 60, required: "", placeholder: "Alex", value: store.get("hostName") || "" }),
+    venmo: h("input", { maxlength: 31, placeholder: "@alex-smith", value: store.get("venmo") || "" }),
+    notes: h("textarea", { maxlength: 500, placeholder: "Anything guests should know" })
+  };
+  const err = h("p", { class: "err", role: "alert" });
+  const btn = h("button", { type: "submit" }, "Create event");
+  const form = h("form", {
+    onsubmit: async e => {
+      e.preventDefault(); err.textContent = ""; btn.disabled = true;
+      const venmo = f.venmo.value.trim().replace(/^@/, "");
+      if (venmo && !/^[A-Za-z0-9_-]{5,30}$/.test(venmo)) { err.textContent = "Venmo usernames are 5–30 letters, numbers, - or _."; btn.disabled = false; return; }
+      const { data, error } = await db.rpc("create_event", {
+        p_title: f.title.value, p_place: f.place.value,
+        p_starts: f.when.value ? new Date(f.when.value).toISOString() : null,
+        p_host: f.host.value, p_venmo: venmo, p_notes: f.notes.value
+      });
+      if (error) { err.textContent = "Could not create the event: " + error.message; btn.disabled = false; return; }
+      store.set("host:" + data.id, data.host_secret);
+      store.set("guest:" + data.id, JSON.stringify({ id: data.guest_id, secret: data.guest_secret }));
+      store.set("hostName", f.host.value); store.set("venmo", venmo);
+      location.hash = "#/e/" + data.id;
+    }
+  }, field("What’s the plan?", f.title), field("Where", f.place), field("When", f.when),
+    field("Your name", f.host), field("Your Venmo username (guests will see it)", f.venmo),
+    field("Notes", f.notes), btn, err);
+  show(false, h("h1", {}, "Check Mates"), h("p", { class: "sub" }, "Plan a night out, text the group, and split the tab."), form);
+}
+
+// ---- Event page ----
+let currentId = null;
+async function eventPage(id) {
+  const same = currentId === id; currentId = id;
+  if (!same) show(false, h("p", { class: "sub" }, "Loading…"));
+  const { data: ev, error } = await db.rpc("get_event", { p_id: id });
+  if (error || !ev) { show(false, h("h1", {}, "Event not found"), h("p", { class: "sub" }, "Check the link and try again."), h("button", { onclick: () => (location.hash = "") }, "Create an event")); return; }
+
+  const hostSecret = store.get("host:" + id);
+  let creds = null; try { creds = JSON.parse(store.get("guest:" + id)); } catch {}
+  const me = creds && ev.guests.find(g => g.id === creds.id);
+  if (!me) creds = null;
+  const url = location.origin + location.pathname + "#/e/" + id;
+  const when = ev.starts_at ? new Date(ev.starts_at).toLocaleString([], { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null;
+  const label = { going: "Going", maybe: "Maybe", no: "Can’t go" };
+  const B = balances(ev);
+  const nameOf = gid => (ev.guests.find(g => g.id === gid) || {}).name || "Someone";
+  const act = async call => { const { error } = await call; if (error) alert(error.message); eventPage(id); };
+
+  const info = h("div", { class: "card" },
+    when && h("div", {}, h("b", {}, when)), ev.place && h("div", {}, ev.place),
+    h("div", { class: "note" }, "Hosted by " + ev.host_name),
+    ev.venmo && h("a", { class: "venmo chip", href: "https://venmo.com/" + encodeURIComponent(ev.venmo), target: "_blank", rel: "noopener" }, "Venmo @" + ev.venmo),
+    ev.notes && h("p", {}, ev.notes));
+
+  const going = ev.guests.filter(g => g.status === "going").length;
+  const list = h("div", { class: "card" }, ev.guests.map(g =>
+    h("div", { class: "row" }, h("b", { class: "grow" }, g.name + (g.is_host ? " (host)" : "")),
+      h("span", { class: "tag " + g.status }, label[g.status]),
+      hostSecret && !g.is_host && !ev.closed && h("button", { class: "sm alt", "aria-label": "Remove " + g.name, onclick: () => act(db.rpc("remove_guest", { p_event: id, p_secret: hostSecret, p_guest: g.id })) }, "Remove"))));
+
+  // RSVP
+  let status = me ? me.status : "going";
+  const name = h("input", { maxlength: 60, required: "", placeholder: "Your name", value: me ? me.name : (store.get("guestName") || "") });
+  const err = h("p", { class: "err", role: "alert" });
+  const chips = h("div", { class: "chips" });
+  const drawChips = () => chips.replaceChildren(...["going", "maybe", "no"].map(s => h("button", { type: "button", class: s === status ? "on" : "", onclick: () => { status = s; drawChips(); } }, label[s])));
+  drawChips();
+  const rsvp = h("form", {
+    onsubmit: async e => {
+      e.preventDefault(); err.textContent = "";
+      const { data, error } = await db.rpc("rsvp", { p_event: id, p_name: name.value, p_status: status, p_guest: creds ? creds.id : null, p_secret: creds ? creds.secret : null });
+      if (error) { err.textContent = error.message; return; }
+      store.set("guest:" + id, JSON.stringify(data)); store.set("guestName", name.value); eventPage(id);
+    }
+  }, name, chips, h("button", { type: "submit" }, me ? "Update RSVP" : "Send RSVP"), err);
+
+  const invite = hostSecret && h("div", {},
+    h("h2", {}, "Invite people"),
+    h("button", { onclick: () => { location.href = "sms:?&body=" + encodeURIComponent(ev.host_name + " invited you to " + ev.title + ". RSVP here: " + url); } }, "Text invites from my phone"),
+    h("button", { class: "alt", onclick: async e => { try { await navigator.clipboard.writeText(url); e.target.textContent = "Link copied"; } catch { prompt("Copy this link", url); } } }, "Copy link"));
+
+  show(same, h("h1", {}, ev.title), h("p", { class: "sub" }, going + " going"), info, invite,
+    h("h2", {}, "Guests"), list, h("h2", {}, me ? "Your RSVP" : "RSVP"), rsvp,
+    tabSection(ev, B, { id, hostSecret, creds, me, act, nameOf }),
+    h("button", { class: "alt", onclick: () => eventPage(id) }, "Refresh"));
+}
+
+function tabSection(ev, B, c) {
+  const { id, hostSecret, creds, me, act, nameOf } = c;
+  const out = [h("h2", {}, "The tab")];
+  if (!ev.items.length && !hostSecret) { out.push(h("p", { class: "note" }, "The host hasn’t added the receipt yet.")); return h("div", {}, out); }
+
+  // Host tools (before the tab is closed)
+  if (hostSecret && !ev.closed) {
+    const file = h("input", { type: "file", accept: "image/*", "aria-label": "Receipt photo", onchange: async () => {
+      const f = file.files[0]; if (!f) return;
+      try {
+        const bmp = await createImageBitmap(f), s = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+        const cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * s); cv.height = Math.round(bmp.height * s);
+        cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+        const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.8));
+        const path = id + "/" + Date.now() + ".jpg";
+        const up = await db.storage.from("receipts").upload(path, blob, { contentType: "image/jpeg" });
+        if (up.error) throw up.error;
+        await act(db.rpc("set_receipt", { p_event: id, p_secret: hostSecret, p_path: path }));
+      } catch (e) { alert("Could not upload the photo: " + (e.message || e)); }
+    } });
+    const iname = h("input", { maxlength: 80, required: "", placeholder: "Item (e.g. Margarita)" });
+    const iprice = h("input", { inputmode: "decimal", required: "", placeholder: "14.00" });
+    const addForm = h("form", { onsubmit: e => { e.preventDefault(); const p = toCents(iprice.value); if (p < 1) return alert("Enter a price like 14.00"); act(db.rpc("add_item", { p_event: id, p_secret: hostSecret, p_name: iname.value, p_price: p })); } },
+      h("div", { class: "two" }, iname, iprice), h("button", { type: "submit" }, "Add item"));
+    const tax = h("input", { type: "number", step: "0.01", min: "0", value: (ev.tax_cents / 100).toFixed(2), "aria-label": "Tax amount" });
+    const tipLabel = h("b", {}, "Tip " + ev.tip_pct + "%");
+    const tip = h("input", { type: "range", min: "0", max: "30", step: "1", value: String(ev.tip_pct), "aria-label": "Tip percent",
+      oninput: () => { tipLabel.textContent = "Tip " + tip.value + "%"; } });
+    const save = v => act(db.rpc("set_totals", { p_event: id, p_secret: hostSecret, p_tax: Math.max(0, toCents(tax.value)), p_tip: v }));
+    tax.addEventListener("change", () => save(+tip.value));
+    tip.addEventListener("change", () => save(+tip.value));
+    out.push(h("div", { class: "card" }, h("b", {}, "Receipt photo"), h("p", { class: "note" }, "Optional. Guests can look at it while they pick their items."), file,
+      h("h2", { style: "margin-top:16px" }, "Add the items from the receipt"), addForm,
+      h("label", {}, "Tax from the receipt ($)"), tax,
+      h("div", { style: "margin-top:14px" }, tipLabel), tip,
+      h("div", { class: "chips" }, [15, 18, 20, 25].map(v => h("button", { type: "button", class: ev.tip_pct === v ? "on" : "", onclick: () => save(v) }, v + "%")))));
+  }
+  if (ev.receipt_path) {
+    const u = db.storage.from("receipts").getPublicUrl(ev.receipt_path).data.publicUrl;
+    out.push(h("a", { href: u, target: "_blank", rel: "noopener" }, h("img", { class: "receipt-img", src: u, alt: "Receipt photo" })));
+  }
+
+  // Items with check-off
+  const canClaim = !ev.closed && me && me.status === "going";
+  if (!ev.closed && ev.items.length) out.push(h("p", { class: "note" }, canClaim ? "Check the items you ordered. If two people check the same item, it’s split between them." : "RSVP as Going to pick your items."));
+  if (ev.items.length) out.push(h("div", { class: "card" }, ev.items.map(it => {
+    const mine = me && it.claims.includes(me.id), names = it.claims.map(nameOf);
+    return h("div", { class: "row" },
+      !ev.closed && creds && h("input", { type: "checkbox", "aria-label": "I ordered " + it.name, ...(mine ? { checked: "" } : {}), ...(canClaim ? {} : { disabled: "" }),
+        onchange: e => { e.target.disabled = true; act(db.rpc("claim_item", { p_item: it.id, p_guest: creds.id, p_secret: creds.secret, p_on: e.target.checked })); } }),
+      h("div", { class: "grow" }, h("div", {}, it.name), h("div", { class: "note", style: "margin:0" }, names.length ? names.join(", ") : "Unclaimed: shared by everyone")),
+      h("span", { class: "amt" }, money(it.price_cents)),
+      hostSecret && !ev.closed && h("button", { class: "sm alt", "aria-label": "Remove " + it.name, onclick: () => act(db.rpc("remove_item", { p_event: id, p_secret: hostSecret, p_item: it.id })) }, "✕"));
+  })));
+
+  if (!ev.items.length) return h("div", {}, out);
+  if (B.unclaimed > 0) out.push(h("div", { class: "warn" }, money(B.unclaimed) + " is unclaimed and will be split evenly among everyone who’s going."));
+  out.push(h("div", { class: "card" },
+    h("div", { class: "tot" }, h("span", {}, "Items"), h("span", { class: "amt" }, money(B.itemsTotal))),
+    h("div", { class: "tot" }, h("span", {}, "Tax"), h("span", { class: "amt" }, money(ev.tax_cents))),
+    h("div", { class: "tot" }, h("span", {}, "Tip " + ev.tip_pct + "%"), h("span", { class: "amt" }, money(B.tip))),
+    h("div", { class: "tot big" }, h("span", {}, "Total tab"), h("span", { class: "amt" }, money(B.grand)))));
+
+  // My balance
+  const mine = me && B.rows.find(r => r.g.id === me.id);
+  if (mine && !me.is_host) {
+    const card = h("div", { class: "card" }, h("b", {}, "Your balance"),
+      h("div", { class: "tot" }, h("span", {}, "Your items"), h("span", { class: "amt" }, money(mine.sub))),
+      h("div", { class: "tot" }, h("span", {}, "Tax"), h("span", { class: "amt" }, money(mine.tax))),
+      h("div", { class: "tot" }, h("span", {}, "Tip"), h("span", { class: "amt" }, money(mine.tip))),
+      h("div", { class: "tot big" }, h("span", {}, "You owe " + ev.host_name), h("span", { class: "amt" }, money(mine.total))));
+    if (!ev.closed) card.append(h("p", { class: "note" }, "This updates as people check items. You can pay once the host closes the tab."));
+    else if (me.paid_confirmed) card.append(h("p", { class: "tag ok", style: "display:inline-block;margin-top:10px" }, "Paid and confirmed by " + ev.host_name));
+    else {
+      if (ev.venmo) card.append(h("a", { class: "venmo", target: "_blank", rel: "noopener",
+        href: "https://venmo.com/" + encodeURIComponent(ev.venmo) + "?txn=pay&amount=" + (mine.total / 100).toFixed(2) + "&note=" + encodeURIComponent(ev.title) }, "Pay " + money(mine.total) + " on Venmo"));
+      else card.append(h("p", { class: "note" }, "Ask " + ev.host_name + " how to pay."));
+      card.append(h("button", { class: me.paid_claimed ? "alt" : "", onclick: () => act(db.rpc("mark_paid", { p_guest: creds.id, p_secret: creds.secret, p_paid: !me.paid_claimed })) }, me.paid_claimed ? "Marked as paid (tap to undo)" : "I paid"),
+        h("p", { class: "note" }, "Venmo can’t tell this app a payment went through, so tap “I paid” and the host will confirm."));
+    }
+    out.push(card);
+  }
+
+  // Host controls
+  if (hostSecret) {
+    if (!ev.closed) out.push(h("button", { onclick: () => confirm("Close the tab? Nobody can change items after this.") && act(db.rpc("set_closed", { p_event: id, p_secret: hostSecret, p_closed: true })) }, "Close the tab and request payment"));
+    else {
+      out.push(h("h2", {}, "Who owes you"), h("div", { class: "card" }, B.rows.filter(r => !r.g.is_host).map(r =>
+        h("div", { class: "row" }, h("div", { class: "grow" }, h("b", {}, r.g.name)), h("span", { class: "amt" }, money(r.total)),
+          r.g.paid_confirmed ? h("span", { class: "tag ok" }, "Confirmed") : h("span", { class: "tag" }, r.g.paid_claimed ? "Says paid" : "Not paid"),
+          h("button", { class: "sm " + (r.g.paid_confirmed ? "alt" : ""), onclick: () => act(db.rpc("confirm_paid", { p_event: id, p_secret: hostSecret, p_guest: r.g.id, p_confirmed: !r.g.paid_confirmed })) }, r.g.paid_confirmed ? "Undo" : "Confirm")))),
+        h("button", { class: "alt", onclick: () => act(db.rpc("set_closed", { p_event: id, p_secret: hostSecret, p_closed: false })) }, "Reopen the tab"),
+        h("p", { class: "note" }, "You can reopen only if nobody has marked themselves paid. Check Venmo before you tap Confirm."));
+    }
+  }
+  return h("div", {}, out);
+}
+
+function route() {
+  const m = location.hash.match(/^#\/e\/([0-9a-f-]{36})$/i);
+  if (!m) currentId = null;
+  m ? eventPage(m[1]) : home();
+}
+window.addEventListener("hashchange", route);
+if (!configured) show(false, h("h1", {}, "Almost there"), h("p", { class: "sub" }, "Open index.html and paste your Supabase URL and key between the quote marks near the top."));
+else if (db) route();
+</script>
+</body>
+</html>
